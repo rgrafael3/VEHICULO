@@ -1,0 +1,87 @@
+import time
+from gpiozero import Servo
+from getkey import getkey
+
+# --- Configuración (Valores de tu programa original) ---
+SERVO_PIN = 18          # GPIO 18 (Pin físico 12)
+ANGLE_STEP = 2.0        # Cuántos grados se desplazará por pulsación
+START_ANGLE = 90.0      # Comenzamos en 90°
+MIN_SAFE_ANGLE = 76.0   # Límite mínimo al pulsar 'A'
+MAX_LIMIT = 90.0        # Límite máximo al pulsar 'D'
+
+# Dimensiones de pulso para servo de 25kg
+MIN_PULSE = 0.5 / 1000  # 0.5 ms
+MAX_PULSE = 2.5 / 1000  # 2.5 ms
+
+# --- Parámetros para vencer la zona muerta ---
+OVERSHOOT_DEG = 4.0     # Empujón extra para romper la fricción inicial (ajusta entre 3.0 y 6.0)
+KICK_TIME = 0.04        # Duración del empujón (40 milisegundos)
+
+# --- Inicialización con clase estándar Servo ---
+servo = Servo(
+    SERVO_PIN,
+    min_pulse_width=MIN_PULSE,
+    max_pulse_width=MAX_PULSE
+)
+
+def angle_to_value(angle):
+    """Convierte tus grados (0 a MAX_LIMIT) al rango continuo de gpiozero (-1.0 a 1.0)."""
+    # Limitamos el valor entre -1.0 y 1.0 para evitar errores de rango en gpiozero
+    val = (angle / (MAX_LIMIT / 2.0)) - 1.0
+    return max(-1.0, min(1.0, val))
+
+def mover_preciso(angulo_origen, angulo_destino):
+    """Aplica un pequeño sobreimpulso para que el servo responda a saltos de 2°."""
+    diferencia = angulo_destino - angulo_origen
+    
+    # Si el salto es pequeño, damos un empujón extra para despertar el motor
+    if abs(diferencia) < 6.0:
+        direccion = 1 if diferencia > 0 else -1
+        angulo_impulso = angulo_destino + (OVERSHOOT_DEG * direccion)
+        servo.value = angle_to_value(angulo_impulso)
+        time.sleep(KICK_TIME)
+        
+    # Posición final exacta
+    servo.value = angle_to_value(angulo_destino)
+    print(f"Movido a {angulo_destino:.1f}°")
+
+# Estado inicial
+current_angle = START_ANGLE
+servo.value = angle_to_value(current_angle)
+
+print("==============================================")
+print(f"Servo inicializado en {current_angle}° (gpiozero estándar)")
+print("--> Presiona 'A' para ir en SENTIDO HORARIO (- ángulo).")
+print("--> Presiona 'D' para ir en SENTIDO ANTIHORARIO (+ ángulo).")
+print("--> Presiona 'Ctrl + C' para salir de forma segura.")
+print("==============================================")
+
+try:
+    while True:
+        key = getkey()
+        
+        # --- SENTIDO HORARIO (Disminuir ángulo con 'A') ---
+        if key.lower() == 'a':
+            if current_angle > MIN_SAFE_ANGLE:
+                target_angle = max(current_angle - ANGLE_STEP, MIN_SAFE_ANGLE)
+                print(f"Moviendo a {target_angle:.1f}° (Sentido Horario)...")
+                mover_preciso(current_angle, target_angle)
+                current_angle = target_angle
+            else:
+                print(f"¡Ya está en el límite mínimo de {MIN_SAFE_ANGLE}°!")
+        
+        # --- SENTIDO ANTIHORARIO (Incrementar ángulo con 'D') ---
+        elif key.lower() == 'd':
+            if current_angle < MAX_LIMIT:
+                target_angle = min(current_angle + ANGLE_STEP, MAX_LIMIT)
+                print(f"Moviendo a {target_angle:.1f}° (Sentido Antihorario)...")
+                mover_preciso(current_angle, target_angle)
+                current_angle = target_angle
+            else:
+                print(f"¡Ya está en el límite máximo de {MAX_LIMIT}°!")
+        
+        time.sleep(0.05)
+
+except KeyboardInterrupt:
+    print("\nPrograma detenido por el usuario.")
+    servo.detach()

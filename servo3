@@ -1,0 +1,78 @@
+import os
+import sys
+import time
+from gpiozero import AngularServo
+from getkey import getkey, keys
+
+# --- Configuration ---
+SERVO_PIN = 18          # GPIO 18 (Physical Pin 12)
+ANGLE_STEP = 2          # Cuántos grados se desplazará por pulsación
+START_ANGLE = 90         # Comenzamos en 90° (centro si es de 180°, o límite superior según tu config)
+SMOOTH_DELAY = 0.01     # Tiempo de espera entre cada grado para controlar la velocidad (menor = más rápido)
+
+# Dimensiones de pulso para servo de 25kg
+MIN_PULSE = 0.5 / 1000  
+MAX_PULSE = 2.5 / 1000  
+MAX_LIMIT = 90          # Cambiar a 180 o 270 según las especificaciones de tu modelo
+
+# --- Initialization ---
+servo = AngularServo(
+    SERVO_PIN,
+    min_angle=0,
+    max_angle=MAX_LIMIT,
+    min_pulse_width=MIN_PULSE,
+    max_pulse_width=MAX_PULSE
+)
+
+# Estado inicial
+current_angle = START_ANGLE
+servo.angle = current_angle
+
+print("==============================================")
+print(f"Servo inicializado en {current_angle}°")
+print("--> Presiona 'A' para ir en SENTIDO HORARIO (- ángulo).")
+print("--> Presiona 'D' para ir en SENTIDO ANTIHORARIO (+ ángulo).")
+print("--> Presiona 'Ctrl + C' para salir de forma segura.")
+print("==============================================")
+
+def mover_suave(angulo_origen, angulo_destino):
+    """Mueve el servo paso a paso (grado por grado) para simular suavizado."""
+    #paso = 1 if angulo_destino > angulo_origen else -1
+    
+    #for angulo in range(int(angulo_origen), int(angulo_destino) + paso, paso):
+    #angulo_seguro = max(65, min(angulo, MAX_LIMIT))
+    #angulo_seguro = max(65, min(angulo_destino, MAX_LIMIT))
+    #servo.angle = angulo_seguro
+    servo.angle = angulo_destino
+    print (f"Movido a {angulo_destino}")
+    #time.sleep(SMOOTH_DELAY)
+
+try:
+    while True:
+        key = getkey()
+        
+        # --- SENTIDO HORARIO (Disminuir ángulo con 'A') ---
+        if key.lower() == 'a':
+            if current_angle > 40:
+                target_angle = max(current_angle - ANGLE_STEP, 0)
+                print(f"Moviendo a {target_angle}° (Sentido Horario)...")
+                mover_suave(current_angle, target_angle)
+                current_angle = target_angle
+            else:
+                print("¡Ya está en el límite mínimo de 40°!")
+        
+        # --- SENTIDO ANTIHORARIO (Incrementar ángulo con 'D') ---
+        elif key.lower() == 'd':
+            if current_angle < MAX_LIMIT:
+                target_angle = min(current_angle + ANGLE_STEP, MAX_LIMIT)
+                print(f"Moviendo a {target_angle}° (Sentido Antihorario)...")
+                mover_suave(current_angle, target_angle)
+                current_angle = target_angle
+            else:
+                print(f"¡Ya está en el límite máximo de {76}°!")
+        
+        time.sleep(0.05)
+
+except KeyboardInterrupt:
+    print("\nPrograma detenido por el usuario.")
+    servo.detach()
